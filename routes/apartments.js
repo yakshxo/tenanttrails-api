@@ -16,16 +16,23 @@ router.get("/", async (req, res) => {
         a.units,
         a.built,
         a.image_url AS imageUrl,
-        COALESCE(ROUND(AVG(r.rating), 1), 0) AS rating,
-        COUNT(r.id) AS reviews
+        COALESCE(stats.rating, 0) AS rating,
+        COALESCE(stats.reviews, 0) AS reviews
       FROM apartments a
-      LEFT JOIN reviews r ON r.apt_id = a.id
-      GROUP BY a.id
+      LEFT JOIN (
+        SELECT
+          apt_id,
+          ROUND(AVG(rating), 1) AS rating,
+          COUNT(id) AS reviews
+        FROM reviews
+        GROUP BY apt_id
+      ) stats ON stats.apt_id = a.id
       ORDER BY rating DESC
     `);
 
     res.json(rows);
-  } catch {
+  } catch (error) {
+    console.error("GET /api/apartments error:", error);
     res.status(500).json({ error: "Could not load apartments" });
   }
 });
@@ -43,12 +50,18 @@ router.get("/:id", async (req, res) => {
         a.units,
         a.built,
         a.image_url AS imageUrl,
-        COALESCE(ROUND(AVG(r.rating), 1), 0) AS rating,
-        COUNT(r.id) AS reviews
+        COALESCE(stats.rating, 0) AS rating,
+        COALESCE(stats.reviews, 0) AS reviews
       FROM apartments a
-      LEFT JOIN reviews r ON r.apt_id = a.id
+      LEFT JOIN (
+        SELECT
+          apt_id,
+          ROUND(AVG(rating), 1) AS rating,
+          COUNT(id) AS reviews
+        FROM reviews
+        GROUP BY apt_id
+      ) stats ON stats.apt_id = a.id
       WHERE a.id = ?
-      GROUP BY a.id
       `,
       [req.params.id]
     );
@@ -58,7 +71,8 @@ router.get("/:id", async (req, res) => {
     }
 
     res.json(apartment);
-  } catch {
+  } catch (error) {
+    console.error("GET /api/apartments/:id error:", error);
     res.status(500).json({ error: "Could not load apartment" });
   }
 });
@@ -85,7 +99,8 @@ router.get("/:id/reviews", async (req, res) => {
     );
 
     res.json(rows);
-  } catch {
+  } catch (error) {
+    console.error("GET /api/apartments/:id/reviews error:", error);
     res.status(500).json({ error: "Could not load reviews" });
   }
 });
@@ -95,7 +110,9 @@ router.post("/:id/reviews", auth, async (req, res) => {
     const { rating, body, imageUrl = null } = req.body;
 
     if (!rating || !body || rating < 1 || rating > 5) {
-      return res.status(400).json({ error: "Rating and review body are required" });
+      return res
+        .status(400)
+        .json({ error: "Rating and review body are required" });
     }
 
     const [result] = await pool.query(
@@ -115,7 +132,8 @@ router.post("/:id/reviews", auth, async (req, res) => {
       date: new Date().toISOString().slice(0, 10),
       imageUrl,
     });
-  } catch {
+  } catch (error) {
+    console.error("POST /api/apartments/:id/reviews error:", error);
     res.status(500).json({ error: "Could not add review" });
   }
 });
@@ -137,13 +155,21 @@ router.put("/reviews/:id", auth, async (req, res) => {
 
     const { rating, body } = req.body;
 
-    await pool.query(
-      "UPDATE reviews SET rating = ?, body = ? WHERE id = ?",
-      [rating, body, req.params.id]
-    );
+    if (!rating || !body || rating < 1 || rating > 5) {
+      return res
+        .status(400)
+        .json({ error: "Valid rating and review body are required" });
+    }
+
+    await pool.query("UPDATE reviews SET rating = ?, body = ? WHERE id = ?", [
+      rating,
+      body,
+      req.params.id,
+    ]);
 
     res.json({ ok: true });
-  } catch {
+  } catch (error) {
+    console.error("PUT /api/apartments/reviews/:id error:", error);
     res.status(500).json({ error: "Could not update review" });
   }
 });
@@ -166,7 +192,8 @@ router.delete("/reviews/:id", auth, async (req, res) => {
     await pool.query("DELETE FROM reviews WHERE id = ?", [req.params.id]);
 
     res.json({ ok: true });
-  } catch {
+  } catch (error) {
+    console.error("DELETE /api/apartments/reviews/:id error:", error);
     res.status(500).json({ error: "Could not delete review" });
   }
 });
@@ -194,7 +221,8 @@ router.post("/reviews/:id/comments", auth, async (req, res) => {
       body,
       date: new Date().toISOString().slice(0, 10),
     });
-  } catch {
+  } catch (error) {
+    console.error("POST /api/apartments/reviews/:id/comments error:", error);
     res.status(500).json({ error: "Could not add comment" });
   }
 });
