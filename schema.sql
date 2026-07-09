@@ -1,6 +1,7 @@
-DROP DATABASE IF EXISTS tenanttrails;
-CREATE DATABASE tenanttrails;
-USE tenanttrails;
+DROP TABLE IF EXISTS comments;
+DROP TABLE IF EXISTS reviews;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS apartments;
 
 CREATE TABLE apartments (
   id INT PRIMARY KEY AUTO_INCREMENT,
